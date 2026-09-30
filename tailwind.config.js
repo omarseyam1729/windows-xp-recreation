@@ -36,7 +36,8 @@ export default {
         'xp-start': '#1e4fa0',
       },
       fontFamily: {
-        'xp': ['Tahoma', 'Arial', 'sans-serif'],
+        'sans': ['Tahoma', 'Segoe UI', 'Geneva', 'Verdana', 'sans-serif'],
+        'xp': ['Tahoma', 'Segoe UI', 'Geneva', 'Verdana', 'sans-serif'],
       },
       boxShadow: {
         'xp-inset': 'inset 1px 1px 0px rgba(255, 255, 255, 0.5), inset -1px -1px 0px rgba(0, 0, 0, 0.5)',

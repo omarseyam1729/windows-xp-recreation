@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d9dfe9"/>
+    </linearGradient>
+    <linearGradient id="roof" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff8a5a"/>
+      <stop offset="1" stop-color="#c33c14"/>
+    </linearGradient>
+  </defs>
+  <path d="M5.5 11.5v9h13v-9" fill="url(#wall)" stroke="#6f7c93"/>
+  <path d="M10 20.5v-5h4v5" fill="#6a8fd4" stroke="#3d5f9e"/>
+  <path d="m2.5 12.5 9.5-9 9.5 9-1.6 1.6L12 6.6l-7.9 7.5z" fill="url(#roof)" stroke="#8e2a0c" stroke-linejoin="round"/>
+  <path d="M16 5.5h2.5v4" fill="#b8b2a6" stroke="#6f6a5f"/>
+</svg>

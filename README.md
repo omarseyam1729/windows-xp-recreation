@@ -8,6 +8,8 @@ A Windows XP desktop **recreated in the browser** with React 19, Vite, and Tailw
 ## Features
 
 - 🪟 Classic XP desktop, taskbar, and Start menu — with the "Welcome" boot screen
+- 🎨 Luna (Blue) chrome matched against real XP screenshots: title bars and caption buttons,
+  active/inactive windows, Explorer task panes, flat menus, and Luna scrollbars
 - 🗂️ A working **file system** (folders + text files, nesting, drag-to-move) persisted in `localStorage`
 - 🗒️ **Notepad** that reads/writes those files
 - ⬛ A **Command Prompt** that actually traverses the file system (`dir`, `cd`, `type`, `mkdir`, `del`, `tree`, …)
@@ -47,6 +49,11 @@ src/
 ## Technologies
 
 - **React 19**, **Vite**, **Tailwind CSS**
+
+## Credits
+
+The caption-button, scrollbar and combo-box artwork in `public/xp/` comes from
+[XP.css](https://github.com/botoxparty/XP.css) (MIT) — see `public/xp/LICENSE-XP.css.txt`.
 
 ## License
 

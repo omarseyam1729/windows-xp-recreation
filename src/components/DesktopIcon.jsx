@@ -1,7 +1,26 @@
 import { useState, useRef, useEffect } from 'react'
 import ContextMenu from './ContextMenu'
+import { getTaskbarHeight } from '../utils/layout'
 
-const DesktopIcon = ({ id, icon, label, onClick, position, onPositionChange, onRename, onDelete, customContextMenu, containerRef = null, onDragEnd = null, isFolder = false, variant = 'desktop' }) => {
+const DesktopIcon = ({
+  id,
+  icon,
+  label,
+  onClick,
+  position,
+  onPositionChange,
+  onRename,
+  onDelete,
+  customContextMenu,
+  containerRef = null,
+  onDragEnd = null,
+  isFolder = false,
+  variant = 'desktop',
+  selected = false,
+  focused = false,
+  onSelect = null,
+  isShortcut = false
+}) => {
   const [isDragging, setIsDragging] = useState(false)
   // True only once the pointer has actually moved during a press — a plain
   // click never sets this, so double-click-to-open keeps working.
@@ -44,7 +63,7 @@ const DesktopIcon = ({ id, icon, label, onClick, position, onPositionChange, onR
         let originX = 0
         let originY = 0
         let boundsW = window.innerWidth
-        let boundsH = window.innerHeight - 40 // reserve taskbar
+        let boundsH = window.innerHeight - getTaskbarHeight()
         if (containerRef?.current) {
           const cRect = containerRef.current.getBoundingClientRect()
           originX = cRect.left
@@ -91,6 +110,7 @@ const DesktopIcon = ({ id, icon, label, onClick, position, onPositionChange, onR
     if (e.pointerType === 'mouse' && e.button !== 0) return
     if (!iconRef.current) return
 
+    onSelect?.(id)
     const rect = iconRef.current.getBoundingClientRect()
     setDragOffset({ x: e.clientX - rect.left, y: e.clientY - rect.top })
     startRef.current = { x: e.clientX, y: e.clientY }
@@ -119,63 +139,57 @@ const DesktopIcon = ({ id, icon, label, onClick, position, onPositionChange, onR
   const handleContextMenu = (e) => {
     e.preventDefault()
     e.stopPropagation()
+    onSelect?.(id)
     setContextMenu({
       x: e.clientX,
       y: e.clientY
     })
   }
 
+  // Explorer's context menu for a desktop item; "Open" is the bold default.
   const contextMenuItems = customContextMenu || [
-    { label: 'Open', icon: '▶', onClick: onClick },
+    { label: 'Open', default: true, onClick },
     'separator',
-    { label: 'Rename', icon: '✏️', onClick: () => onRename && onRename(id, label) },
-    { label: 'Delete', icon: '🗑️', onClick: () => onDelete && onDelete(id) },
+    { label: 'Cut', disabled: true },
+    { label: 'Copy', disabled: true },
     'separator',
-    { label: 'Properties', icon: '⚙️', onClick: () => alert(`Properties for ${label}`) }
+    { label: 'Create Shortcut', disabled: true },
+    { label: 'Delete', onClick: () => onDelete && onDelete(id) },
+    { label: 'Rename', onClick: () => onRename && onRename(id, label) },
+    'separator',
+    { label: 'Properties', onClick: () => alert(`Properties for ${label}`) }
   ]
+
+  const classes = ['xp-desktop-icon']
+  if (variant === 'window') classes.push('xp-desktop-icon--in-window')
+  if (selected) classes.push('xp-desktop-icon--selected')
+  if (selected && focused) classes.push('xp-desktop-icon--focused')
+  if (isMoving) classes.push('xp-desktop-icon--dragging')
 
   return (
     <div
       ref={iconRef}
       data-folder-id={isFolder ? id : undefined}
-      className="absolute flex flex-col items-center w-16 cursor-pointer group select-none"
+      className={classes.join(' ')}
       style={{
         left: `${position.x}px`,
         top: `${position.y}px`,
         // Only while actively moving do we ignore pointer hits, so
         // elementFromPoint can detect a folder under the cursor for
         // drop-to-move. A plain click keeps pointer events so dblclick fires.
-        pointerEvents: isMoving ? 'none' : undefined,
-        // Let us own touch gestures (drag) instead of the browser scrolling,
-        // and suppress the long-press text-selection callout on mobile.
-        touchAction: 'none',
-        WebkitTouchCallout: 'none'
+        pointerEvents: isMoving ? 'none' : undefined
       }}
       onPointerDown={handlePointerDown}
       onDoubleClick={handleDoubleClick}
       onContextMenu={handleContextMenu}
     >
-      <div className={`w-16 h-16 flex items-center justify-center mb-1 rounded transition-colors p-1 ${
-        isDragging ? 'bg-blue-600/30' : 'hover:bg-white/20'
-      }`}>
-        {icon && icon.startsWith('/') ? (
-          <img 
-            src={icon} 
-            alt={label}
-            className="w-12 h-12 object-contain"
-            draggable={false}
-          />
-        ) : (
-          <span className="text-4xl">{icon}</span>
+      <div className="xp-desktop-icon-image" style={{ '--icon-mask': `url("${icon}")` }}>
+        <img src={icon} alt="" draggable={false} />
+        {isShortcut && (
+          <img className="xp-desktop-icon-shortcut" src="/icons/shortcut.svg" alt="" draggable={false} />
         )}
       </div>
-      <div className={`text-xs text-center px-1 py-0.5 rounded transition-colors ${
-        variant === 'window' ? 'text-black' : 'text-white'
-      } ${
-        isDragging ? 'bg-blue-600/70 text-white' : 'group-hover:bg-blue-600/50 group-hover:text-white'
-      }`}>
-        {label}
-      </div>
+      <div className="xp-desktop-icon-label">{label}</div>
       {contextMenu && (
         <ContextMenu
           x={contextMenu.x}
@@ -189,4 +203,3 @@ const DesktopIcon = ({ id, icon, label, onClick, position, onPositionChange, onR
 }
 
 export default DesktopIcon
-

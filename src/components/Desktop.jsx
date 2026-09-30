@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import DesktopIcon from './DesktopIcon'
 import Window from './Window'
 import ContextMenu from './ContextMenu'
@@ -32,35 +32,37 @@ import {
   emptyTrash,
   moveNode
 } from '../utils/filesystem'
+import { nodeIcon } from '../utils/appIcons'
+import { getTaskbarHeight } from '../utils/layout'
 import useIsMobile from '../hooks/useIsMobile'
 import useLongPress from '../hooks/useLongPress'
 
 // Order of the left-hand desktop icons, top to bottom.
 const DESKTOP_ICON_ORDER = ['notepad', 'paint', 'challenge', 'cmd']
 
-// Lay the left-column icons out so they wrap into extra columns instead of
-// sliding under the taskbar on shorter viewports, and pin the recycle bin to the
-// top-right corner. Recomputed on mount and on every window resize.
-const computeDefaultIconPositions = (vw, vh) => {
-  const TOP = 16
-  const LEFT = 16
-  const COLUMN_WIDTH = 88
-  const ROW_HEIGHT = 92
-  const TASKBAR_HEIGHT = 40
+// XP's default desktop grid: 75px cells running down the left edge.
+const GRID_LEFT = 2
+const GRID_TOP = 4
+const CELL_WIDTH = 76
+const CELL_HEIGHT = 75
 
-  const usableHeight = vh - TASKBAR_HEIGHT - TOP - 8
-  const perColumn = Math.max(1, Math.floor(usableHeight / ROW_HEIGHT))
+// Lay the left-column icons out so they wrap into extra columns instead of
+// sliding under the taskbar on shorter viewports, and park the Recycle Bin in
+// the bottom-right corner like XP. Recomputed on mount and on every resize.
+const computeDefaultIconPositions = (vw, vh) => {
+  const usableHeight = vh - getTaskbarHeight() - GRID_TOP
+  const perColumn = Math.max(1, Math.floor(usableHeight / CELL_HEIGHT))
 
   const positions = {}
   DESKTOP_ICON_ORDER.forEach((id, i) => {
     const col = Math.floor(i / perColumn)
     const row = i % perColumn
-    positions[id] = { x: LEFT + col * COLUMN_WIDTH, y: TOP + row * ROW_HEIGHT }
+    positions[id] = { x: GRID_LEFT + col * CELL_WIDTH, y: GRID_TOP + row * CELL_HEIGHT }
   })
 
   positions.recyclebin = {
-    x: Math.max(LEFT, vw - 80),
-    y: TOP
+    x: Math.max(GRID_LEFT, vw - CELL_WIDTH - GRID_LEFT),
+    y: Math.max(GRID_TOP, vh - getTaskbarHeight() - CELL_HEIGHT + 4)
   }
 
   return positions
@@ -71,9 +73,64 @@ const getViewport = () => ({
   vh: typeof window !== 'undefined' ? window.innerHeight : 720
 })
 
-const Desktop = ({ openWindow, openWindows, closeWindow, minimizeWindow, maximizeWindow }) => {
+// Default (outer) window sizes, clamped to the viewport when opened.
+const EXPLORER_SIZE = { width: 700, height: 520 }
+const WINDOW_SIZES = {
+  Notepad: { width: 560, height: 400 },
+  Paint: { width: 900, height: 700 },
+  CommandPrompt: { width: 665, height: 370 },
+  InternetExplorer: { width: 800, height: 560 },
+  Folder: EXPLORER_SIZE,
+  RecycleBin: EXPLORER_SIZE,
+  MyComputer: EXPLORER_SIZE,
+  MyDocuments: EXPLORER_SIZE,
+  MyRecentDocuments: EXPLORER_SIZE,
+  MyPictures: EXPLORER_SIZE,
+  MyMusic: EXPLORER_SIZE,
+  PrintersAndFaxes: EXPLORER_SIZE,
+  ControlPanel: EXPLORER_SIZE,
+  Search: EXPLORER_SIZE,
+  HelpAndSupport: { width: 660, height: 480 },
+  SetProgramAccess: { width: 560, height: 440 },
+  Run: { width: 347, height: 179 },
+  Challenge: { width: 760, height: 560 }
+}
+
+const getWindowSize = (component) => {
+  const size = WINDOW_SIZES[component] || { width: 600, height: 420 }
+  const { vw, vh } = getViewport()
+  return {
+    width: Math.min(size.width, vw - 8),
+    height: Math.min(size.height, vh - getTaskbarHeight() - 8)
+  }
+}
+
+// Things you can type into Start > Run.
+const RUN_COMMANDS = {
+  notepad: ['notepad', 'Untitled - Notepad', 'Notepad'],
+  mspaint: ['paint', 'untitled - Paint', 'Paint'],
+  pbrush: ['paint', 'untitled - Paint', 'Paint'],
+  cmd: ['cmd', 'Command Prompt', 'CommandPrompt'],
+  command: ['cmd', 'Command Prompt', 'CommandPrompt'],
+  iexplore: ['internet', 'Google - Microsoft Internet Explorer', 'InternetExplorer'],
+  control: ['control', 'Control Panel', 'ControlPanel'],
+  explorer: ['computer', 'My Computer', 'MyComputer'],
+  winver: ['help', 'Help and Support Center', 'HelpAndSupport']
+}
+
+const Desktop = ({
+  openWindow,
+  openWindows,
+  activeWindowId,
+  focusWindow,
+  deactivateWindows,
+  closeWindow,
+  minimizeWindow,
+  maximizeWindow
+}) => {
   const [windowPositions, setWindowPositions] = useState({})
   const [desktopContextMenu, setDesktopContextMenu] = useState(null)
+  const [selectedIcon, setSelectedIcon] = useState(null)
   const [iconPositions, setIconPositions] = useState(() => {
     const { vw, vh } = getViewport()
     return computeDefaultIconPositions(vw, vh)
@@ -112,31 +169,49 @@ const Desktop = ({ openWindow, openWindows, closeWindow, minimizeWindow, maximiz
     return () => window.removeEventListener('resize', applyResponsiveLayout)
   }, [])
 
-  // Initialize positions for new windows
+  // Initialize positions for new windows: cascade them, keeping them on screen.
   useEffect(() => {
     openWindows.forEach(window => {
       if (!windowPositions[window.id]) {
         const windowCount = Object.keys(windowPositions).length
+        const { width, height } = getWindowSize(window.component)
+        const { vw, vh } = getViewport()
+        const cascade = 60 + (windowCount % 8) * 26
         setWindowPositions(prev => ({
           ...prev,
-          [window.id]: { 
-            x: 100 + windowCount * 30, 
-            y: 100 + windowCount * 30 
+          [window.id]: {
+            x: Math.max(0, Math.min(cascade + 40, vw - width)),
+            y: Math.max(0, Math.min(cascade - 20, vh - getTaskbarHeight() - height))
           }
         }))
       }
     })
   }, [openWindows])
 
+  // Stacking order: rank each window by its z counter.
+  const zIndexById = useMemo(() => {
+    const ranks = {}
+    ;[...openWindows]
+      .sort((a, b) => a.z - b.z)
+      .forEach((w, i) => { ranks[w.id] = 10 + i })
+    return ranks
+  }, [openWindows])
+
   const handleIconClick = (id, title, component) => {
     openWindow(id, title, component)
   }
 
+  // Clicking an icon gives the desktop focus, so windows draw inactive.
+  const selectDesktopIcon = (id) => {
+    setSelectedIcon(id)
+    deactivateWindows()
+  }
+
   const updateWindowPosition = (id, x, y) => {
-    setWindowPositions({
-      ...windowPositions,
+    setWindowPositions(prev => ({
+      ...prev,
       [id]: { x, y }
-    })
+    }))
   }
 
   const updateIconPosition = (id, x, y) => {
@@ -157,7 +232,7 @@ const Desktop = ({ openWindow, openWindows, closeWindow, minimizeWindow, maximiz
   }
 
   const openFile = (node) => {
-    openWindow(`doc-${node.id}`, node.name, 'Notepad', { fileId: node.id })
+    openWindow(`doc-${node.id}`, `${node.name} - Notepad`, 'Notepad', { fileId: node.id })
   }
 
   const openFolder = (node) => {
@@ -211,14 +286,30 @@ const Desktop = ({ openWindow, openWindows, closeWindow, minimizeWindow, maximiz
     openWindow('recyclebin', 'Recycle Bin', 'RecycleBin')
   }
 
+  const handleRun = (raw) => {
+    const command = raw.trim()
+    if (!command) return true
+    const key = command.toLowerCase().replace(/\.exe$/, '')
+    if (RUN_COMMANDS[key]) {
+      openWindow(...RUN_COMMANDS[key])
+      return true
+    }
+    if (/^(https?:\/\/|www\.)/i.test(command)) {
+      openWindow('internet', 'Google - Microsoft Internet Explorer', 'InternetExplorer')
+      return true
+    }
+    alert(`Windows cannot find '${command}'. Make sure you typed the name correctly, and then try again. To search for a file, click the Start button, and then click Search.`)
+    return false
+  }
+
   // Where a desktop right-click "New" item should be created — under the cursor,
   // offset so the icon centers there, clamped above the taskbar.
   const desktopNewItemPosition = () => {
     if (!desktopContextMenu) return null
-    const maxY = window.innerHeight - 40 - 90
+    const maxY = window.innerHeight - getTaskbarHeight() - 70
     return {
-      x: Math.max(8, desktopContextMenu.x - 24),
-      y: Math.max(8, Math.min(desktopContextMenu.y - 16, maxY))
+      x: Math.max(2, desktopContextMenu.x - 38),
+      y: Math.max(2, Math.min(desktopContextMenu.y - 18, maxY))
     }
   }
 
@@ -232,9 +323,18 @@ const Desktop = ({ openWindow, openWindows, closeWindow, minimizeWindow, maximiz
     }
   }
 
+  const handleDesktopPointerDown = (e) => {
+    // A click on the bare desktop clears the selection and focuses the desktop.
+    if (e.target === e.currentTarget) {
+      setSelectedIcon(null)
+      deactivateWindows()
+    }
+    desktopLongPress.onPointerDown(e)
+  }
+
   const handleDesktopContextMenu = (e) => {
     // Only show context menu if clicking on desktop background, not on icons
-    if (e.target === e.currentTarget || e.target.closest('.desktop-background')) {
+    if (e.target === e.currentTarget) {
       e.preventDefault()
       setDesktopContextMenu({
         x: e.clientX,
@@ -258,48 +358,52 @@ const Desktop = ({ openWindow, openWindows, closeWindow, minimizeWindow, maximiz
     }
   }
 
+  const trashCount = nodes.filter(n => n.trashed).length
+
   const desktopContextMenuItems = [
-    { 
-      label: 'Arrange Icons By', 
-      icon: '',
-      hasSubmenu: true,
+    {
+      label: 'Arrange Icons By',
       submenu: [
         { label: 'Name', onClick: () => {} },
         { label: 'Size', onClick: () => {} },
         { label: 'Type', onClick: () => {} },
         { label: 'Modified', onClick: () => {} },
         'separator',
-        { label: 'Show in Groups', onClick: () => {} },
+        { label: 'Show in Groups', disabled: true },
         { label: 'Auto Arrange', onClick: () => {} },
-        { label: 'Align to Grid', onClick: () => {} }
+        { label: 'Align to Grid', checked: true, onClick: () => {} },
+        'separator',
+        { label: 'Show Desktop Icons', checked: true, onClick: () => {} },
+        { label: 'Lock Web Items on Desktop', onClick: () => {} },
+        { label: 'Run Desktop Cleanup Wizard', onClick: () => {} }
       ]
     },
-    { label: 'Refresh', icon: '', onClick: () => {} },
+    { label: 'Refresh', onClick: () => {} },
     'separator',
-    { label: 'Paste', icon: '', disabled: true },
-    { label: 'Paste Shortcut', icon: '', disabled: true },
-    { label: 'Undo', icon: '', disabled: true },
+    { label: 'Paste', disabled: true },
+    { label: 'Paste Shortcut', disabled: true },
     'separator',
-    { 
-      label: 'New', 
-      icon: '',
-      hasSubmenu: true,
+    {
+      label: 'New',
       submenu: [
-        { label: 'Folder', icon: '/New Folder.ico', onClick: () => handleNewFolder(null, desktopNewItemPosition()) },
-        { label: 'Shortcut', icon: '/Windows Explorer.ico', onClick: () => {} },
-        { label: 'Text Document', icon: '/My Documents.ico', onClick: () => handleNewFile(null, desktopNewItemPosition()) },
-        { label: 'Bitmap Image', icon: '/My Pictures.ico', onClick: () => {} },
+        { label: 'Folder', icon: '/Closed folder.ico', onClick: () => handleNewFolder(null, desktopNewItemPosition()) },
+        { label: 'Shortcut', icon: '/icons/shortcut.svg', onClick: () => {} },
+        'separator',
+        { label: 'Bitmap Image', icon: '/icons/paint.svg', onClick: () => {} },
+        { label: 'Text Document', icon: '/icons/text-file.svg', onClick: () => handleNewFile(null, desktopNewItemPosition()) },
         { label: 'Wave Sound', icon: '/Music Disk.ico', onClick: () => {} }
       ]
     },
     'separator',
-    { label: 'Properties', icon: '', onClick: () => alert('Desktop Properties') }
+    { label: 'Properties', onClick: () => alert('Desktop Properties') }
   ]
 
-  const renderWindowContent = (component, props) => {
+  const renderWindowContent = (window) => {
+    const { component, props } = window
+    const close = () => closeWindow(window.id)
     switch(component) {
       case 'Notepad':
-        return <Notepad fileId={props?.fileId} />
+        return <Notepad fileId={props?.fileId} onClose={close} />
       case 'Folder':
         return (
           <FolderWindow
@@ -312,6 +416,8 @@ const Desktop = ({ openWindow, openWindows, closeWindow, minimizeWindow, maximiz
             onRename={handleNodeRename}
             onDelete={handleNodeDelete}
             onDropMove={handleNodeDropToMove}
+            openWindow={openWindow}
+            onClose={close}
           />
         )
       case 'RecycleBin':
@@ -321,6 +427,8 @@ const Desktop = ({ openWindow, openWindows, closeWindow, minimizeWindow, maximiz
             onRestore={handleRestoreNode}
             onDelete={handlePermanentlyDelete}
             onEmpty={handleEmptyRecycleBin}
+            openWindow={openWindow}
+            onClose={close}
           />
         )
       case 'CommandPrompt':
@@ -335,31 +443,31 @@ const Desktop = ({ openWindow, openWindows, closeWindow, minimizeWindow, maximiz
           />
         )
       case 'Paint':
-        return <Paint />
+        return <Paint onClose={close} />
       case 'MyDocuments':
-        return <MyDocuments />
+        return <MyDocuments openWindow={openWindow} onClose={close} />
       case 'MyRecentDocuments':
-        return <MyRecentDocuments />
+        return <MyRecentDocuments openWindow={openWindow} onClose={close} />
       case 'MyPictures':
-        return <MyPictures />
+        return <MyPictures openWindow={openWindow} onClose={close} />
       case 'MyMusic':
-        return <MyMusic />
+        return <MyMusic openWindow={openWindow} onClose={close} />
       case 'MyComputer':
-        return <MyComputer />
+        return <MyComputer openWindow={openWindow} onClose={close} />
       case 'ControlPanel':
-        return <ControlPanel />
+        return <ControlPanel openWindow={openWindow} onClose={close} />
       case 'SetProgramAccess':
-        return <SetProgramAccess />
+        return <SetProgramAccess onClose={close} />
       case 'PrintersAndFaxes':
-        return <PrintersAndFaxes />
+        return <PrintersAndFaxes openWindow={openWindow} onClose={close} />
       case 'HelpAndSupport':
         return <HelpAndSupport />
       case 'Search':
-        return <Search />
+        return <Search openWindow={openWindow} onClose={close} />
       case 'Run':
-        return <Run />
+        return <Run onRun={handleRun} onClose={close} />
       case 'InternetExplorer':
-        return <InternetExplorer />
+        return <InternetExplorer onClose={close} />
       case 'Challenge':
         return <Challenge />
       default:
@@ -371,7 +479,7 @@ const Desktop = ({ openWindow, openWindows, closeWindow, minimizeWindow, maximiz
     <div
       className="relative w-full h-full overflow-hidden desktop-background xp-desktop-background"
       onContextMenu={handleDesktopContextMenu}
-      onPointerDown={desktopLongPress.onPointerDown}
+      onPointerDown={handleDesktopPointerDown}
       onPointerMove={desktopLongPress.onPointerMove}
       onPointerUp={desktopLongPress.onPointerUp}
       onPointerCancel={desktopLongPress.onPointerCancel}
@@ -379,29 +487,41 @@ const Desktop = ({ openWindow, openWindows, closeWindow, minimizeWindow, maximiz
       {/* Desktop Icons */}
       <DesktopIcon
         id="notepad"
-        icon="📝"
+        icon="/icons/notepad.svg"
         label="Notepad"
-        position={iconPositions['notepad'] || { x: 16, y: 432 }}
+        isShortcut
+        selected={selectedIcon === 'notepad'}
+        focused={activeWindowId === null}
+        onSelect={selectDesktopIcon}
+        position={iconPositions['notepad'] || { x: GRID_LEFT, y: GRID_TOP }}
         onPositionChange={(x, y) => updateIconPosition('notepad', x, y)}
-        onClick={() => handleIconClick('notepad', 'Notepad', 'Notepad')}
+        onClick={() => handleIconClick('notepad', 'Untitled - Notepad', 'Notepad')}
         onRename={handleIconRename}
         onDelete={handleIconDelete}
       />
-      <DesktopIcon 
+      <DesktopIcon
         id="paint"
-        icon="🎨"
+        icon="/icons/paint.svg"
         label="Paint"
-        position={iconPositions['paint'] || { x: 16, y: 536 }}
+        isShortcut
+        selected={selectedIcon === 'paint'}
+        focused={activeWindowId === null}
+        onSelect={selectDesktopIcon}
+        position={iconPositions['paint'] || { x: GRID_LEFT, y: GRID_TOP + CELL_HEIGHT }}
         onPositionChange={(x, y) => updateIconPosition('paint', x, y)}
-        onClick={() => handleIconClick('paint', 'Paint', 'Paint')}
+        onClick={() => handleIconClick('paint', 'untitled - Paint', 'Paint')}
         onRename={handleIconRename}
         onDelete={handleIconDelete}
       />
-      <DesktopIcon 
+      <DesktopIcon
         id="challenge"
         icon="/Computer Folder.ico"
         label="Challenge"
-        position={iconPositions['challenge'] || { x: 16, y: 640 }}
+        isShortcut
+        selected={selectedIcon === 'challenge'}
+        focused={activeWindowId === null}
+        onSelect={selectDesktopIcon}
+        position={iconPositions['challenge'] || { x: GRID_LEFT, y: GRID_TOP + CELL_HEIGHT * 2 }}
         onPositionChange={(x, y) => updateIconPosition('challenge', x, y)}
         onClick={() => handleIconClick('challenge', 'Challenge', 'Challenge')}
         onRename={handleIconRename}
@@ -411,7 +531,11 @@ const Desktop = ({ openWindow, openWindows, closeWindow, minimizeWindow, maximiz
         id="cmd"
         icon="/cmd.svg"
         label="Command Prompt"
-        position={iconPositions['cmd'] || { x: 16, y: 744 }}
+        isShortcut
+        selected={selectedIcon === 'cmd'}
+        focused={activeWindowId === null}
+        onSelect={selectDesktopIcon}
+        position={iconPositions['cmd'] || { x: GRID_LEFT, y: GRID_TOP + CELL_HEIGHT * 3 }}
         onPositionChange={(x, y) => updateIconPosition('cmd', x, y)}
         onClick={() => handleIconClick('cmd', 'Command Prompt', 'CommandPrompt')}
         onRename={handleIconRename}
@@ -419,18 +543,24 @@ const Desktop = ({ openWindow, openWindows, closeWindow, minimizeWindow, maximiz
       />
       <DesktopIcon
         id="recyclebin"
-        icon="🗑️"
+        icon={trashCount > 0 ? '/icons/recycle-bin-full.svg' : '/icons/recycle-bin-empty.svg'}
         label="Recycle Bin"
+        selected={selectedIcon === 'recyclebin'}
+        focused={activeWindowId === null}
+        onSelect={selectDesktopIcon}
         position={iconPositions['recyclebin'] || { x: 1200, y: 600 }}
         onPositionChange={(x, y) => updateIconPosition('recyclebin', x, y)}
         onClick={handleRecycleBinOpen}
         onRename={handleIconRename}
         onDelete={handleIconDelete}
         customContextMenu={[
-          { label: 'Open', icon: '▶', onClick: handleRecycleBinOpen },
-          { label: 'Empty Recycle Bin', icon: '🗑️', onClick: handleEmptyRecycleBin },
+          { label: 'Open', default: true, onClick: handleRecycleBinOpen },
+          { label: 'Explore', onClick: handleRecycleBinOpen },
+          { label: 'Empty Recycle Bin', disabled: trashCount === 0, onClick: handleEmptyRecycleBin },
           'separator',
-          { label: 'Properties', icon: '⚙️', onClick: () => alert('Recycle Bin Properties') }
+          { label: 'Create Shortcut', disabled: true },
+          'separator',
+          { label: 'Properties', onClick: () => alert('Recycle Bin Properties') }
         ]}
       />
 
@@ -439,10 +569,13 @@ const Desktop = ({ openWindow, openWindows, closeWindow, minimizeWindow, maximiz
         <DesktopIcon
           key={node.id}
           id={node.id}
-          icon={node.type === 'folder' ? '/New Folder.ico' : '📄'}
+          icon={nodeIcon(node)}
           label={node.name}
           position={node.position || { x: 130, y: 20 }}
           isFolder={node.type === 'folder'}
+          selected={selectedIcon === node.id}
+          focused={activeWindowId === null}
+          onSelect={selectDesktopIcon}
           onPositionChange={(x, y) => handleNodePositionChange(node.id, x, y)}
           onClick={() => openNode(node)}
           onRename={handleNodeRename}
@@ -452,12 +585,18 @@ const Desktop = ({ openWindow, openWindows, closeWindow, minimizeWindow, maximiz
       ))}
 
       {/* Windows */}
-      {openWindows.map(window => (
-        !window.minimized && (
+      {openWindows.map(window => {
+        if (window.minimized) return null
+        const size = getWindowSize(window.component)
+        return (
           <Window
             key={window.id}
             id={window.id}
             title={window.title}
+            icon={window.icon}
+            zIndex={zIndexById[window.id]}
+            isActive={window.id === activeWindowId}
+            onFocus={() => focusWindow(window.id)}
             position={windowPositions[window.id] || { x: 100, y: 100 }}
             onClose={() => {
               const { [window.id]: removed, ...rest } = windowPositions
@@ -472,14 +611,16 @@ const Desktop = ({ openWindow, openWindows, closeWindow, minimizeWindow, maximiz
             }}
             isMaximized={window.maximized}
             forceFullscreen={isMobile}
+            canMaximize={window.component !== 'Challenge'}
+            showMinMax={window.component !== 'Run'}
             onPositionChange={updateWindowPosition}
-            width={window.component === 'Paint' ? '900px' : window.component === 'CommandPrompt' ? '640px' : (window.component === 'Folder' || window.component === 'RecycleBin') ? '520px' : undefined}
-            height={window.component === 'Paint' ? '700px' : window.component === 'CommandPrompt' ? '400px' : (window.component === 'Folder' || window.component === 'RecycleBin') ? '380px' : undefined}
+            width={`${size.width}px`}
+            height={`${size.height}px`}
           >
-            {renderWindowContent(window.component, window.props)}
+            {renderWindowContent(window)}
           </Window>
         )
-      ))}
+      })}
 
       {/* Desktop Context Menu */}
       {desktopContextMenu && (
@@ -495,4 +636,3 @@ const Desktop = ({ openWindow, openWindows, closeWindow, minimizeWindow, maximiz
 }
 
 export default Desktop
-

@@ -297,12 +297,16 @@ const CommandPrompt = ({ nodes, onCreateFolder, onCreateFile, onDelete, onOpen, 
   return (
     <div
       ref={scrollRef}
-      className="h-full w-full overflow-auto bg-black px-2 py-1"
+      className="flex-1 min-h-0 w-full bg-black"
       style={{
-        fontFamily: "Consolas, 'Lucida Console', 'Courier New', monospace",
+        // The XP console always shows its vertical scrollbar.
+        overflowX: 'hidden',
+        overflowY: 'scroll',
+        padding: '0 0 0 1px',
+        fontFamily: "'Lucida Console', Consolas, Monaco, Menlo, 'Courier New', monospace",
         fontSize: '13px',
-        lineHeight: '1.35',
-        color: '#c8c8c8'
+        lineHeight: '15px',
+        color: '#c0c0c0'
       }}
       onClick={() => inputRef.current?.focus()}
     >
@@ -324,10 +328,12 @@ const CommandPrompt = ({ nodes, onCreateFolder, onCreateFile, onDelete, onOpen, 
           autoComplete="off"
           className="flex-1 bg-transparent border-none outline-none"
           style={{
+            padding: 0,
             fontFamily: 'inherit',
             fontSize: 'inherit',
-            color: '#f0f0f0',
-            caretColor: '#f0f0f0'
+            lineHeight: 'inherit',
+            color: '#c0c0c0',
+            caretColor: '#c0c0c0'
           }}
         />
       </div>

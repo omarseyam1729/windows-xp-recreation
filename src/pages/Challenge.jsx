@@ -64,7 +64,8 @@ const Challenge = () => {
   const theoreticalValue = 6 / (Math.PI * Math.PI);
 
   return (
-    <div className="space-y-4 px-2 py-1 text-sm leading-relaxed select-none font-sans">
+    <div className="xp-document">
+    <div className="space-y-4 p-4 text-sm leading-relaxed select-none font-sans">
       <h2 className="text-2xl font-bold text-xp-blue-700 drop-shadow-sm flex items-center gap-2">
         <span>Challenge</span>
         <span className="text-sm font-normal text-gray-500 mt-1">- Mathematical Probability</span>
@@ -84,13 +85,7 @@ const Challenge = () => {
           <div className="flex justify-center">
             <button
               onClick={() => setIsRevealed(true)}
-              className="px-6 py-2 text-sm font-bold rounded-sm border-2 bg-blue-500 text-white border-blue-600 hover:bg-blue-600 active:bg-blue-700"
-              style={{
-                borderTopColor: '#1E90FF',
-                borderLeftColor: '#1E90FF',
-                borderRightColor: '#0066CC',
-                borderBottomColor: '#0066CC',
-              }}
+              className="xp-button"
             >
               Reveal Solution
             </button>
@@ -159,7 +154,7 @@ const Challenge = () => {
                 min="100"
                 max="1000000"
                 step="100"
-                className="border border-gray-300 px-2 py-1 text-sm w-32"
+                className="xp-input w-32"
                 disabled={isRunning}
               />
             </div>
@@ -175,7 +170,7 @@ const Challenge = () => {
                 min="100"
                 max="10000000"
                 step="100000"
-                className="border border-gray-300 px-2 py-1 text-sm w-32"
+                className="xp-input w-32"
                 disabled={isRunning}
               />
             </div>
@@ -183,25 +178,15 @@ const Challenge = () => {
             <button
               onClick={runSimulation}
               disabled={isRunning}
-              className={`px-4 py-2 text-sm font-bold rounded-sm border-2 ${
-                isRunning
-                  ? 'bg-gray-300 text-gray-500 border-gray-400 cursor-not-allowed'
-                  : 'bg-blue-500 text-white border-blue-600 hover:bg-blue-600 active:bg-blue-700'
-              }`}
-              style={{
-                borderTopColor: isRunning ? '#808080' : '#1E90FF',
-                borderLeftColor: isRunning ? '#808080' : '#1E90FF',
-                borderRightColor: isRunning ? '#404040' : '#0066CC',
-                borderBottomColor: isRunning ? '#404040' : '#0066CC',
-              }}
+              className="xp-button"
             >
               {isRunning ? `Running... ${progress}%` : 'Run Simulation'}
             </button>
 
             {isRunning && (
-              <div className="w-full bg-gray-200 border border-gray-400 h-4">
+              <div className="xp-progress">
                 <div
-                  className="bg-blue-500 h-full transition-all duration-100"
+                  className="xp-progress-bar"
                   style={{ width: `${progress}%` }}
                 />
               </div>
@@ -275,6 +260,7 @@ function monteCarloSimulation(N, maxVal) {
           </p>
         )}
       </div>
+    </div>
     </div>
   );
 };

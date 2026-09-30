@@ -3,105 +3,92 @@ import StartMenu from './StartMenu'
 import ContextMenu from './ContextMenu'
 import StartButtonIcon from './StartButtonIcon'
 
-const Taskbar = ({ startMenuOpen, toggleStartMenu, openWindows, minimizeWindow, maximizeWindow, openWindow, closeWindow, activeWindowId }) => {
-  const [currentTime, setCurrentTime] = useState(new Date())
+// XP's clock: "10:23 PM" - no leading zero, no seconds.
+const formatClock = (date) =>
+  date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+
+const formatDate = (date) =>
+  date.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
+
+const Taskbar = ({
+  startMenuOpen,
+  toggleStartMenu,
+  closeStartMenu,
+  openWindows,
+  activeWindowId,
+  onTaskbarButtonClick,
+  minimizeWindow,
+  maximizeWindow,
+  restoreWindow,
+  openWindow,
+  closeWindow
+}) => {
+  const [now, setNow] = useState(() => new Date())
   const [contextMenu, setContextMenu] = useState(null)
-  const [contextMenuWindowId, setContextMenuWindowId] = useState(null)
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      setCurrentTime(new Date())
-    }, 1000)
-
+    const timer = setInterval(() => setNow(new Date()), 1000)
     return () => clearInterval(timer)
   }, [])
 
+  // The window's system menu, as shown by right-clicking its taskbar button.
+  const systemMenuFor = (w) => [
+    { label: 'Restore', icon: 'restore', disabled: !w.minimized && !w.maximized, onClick: () => restoreWindow(w.id) },
+    { label: 'Move', disabled: true },
+    { label: 'Size', disabled: true },
+    { label: 'Minimize', icon: 'minimize', disabled: w.minimized, onClick: () => minimizeWindow(w.id) },
+    { label: 'Maximize', icon: 'maximize', disabled: w.maximized && !w.minimized, onClick: () => maximizeWindow(w.id) },
+    'separator',
+    { label: 'Close', icon: 'close', default: true, shortcut: 'Alt+F4', onClick: () => closeWindow(w.id) }
+  ]
+
+  const contextWindow = contextMenu && openWindows.find(w => w.id === contextMenu.windowId)
+
   return (
-    <div className="absolute bottom-0 left-0 right-0 h-10 xp-gradient-taskbar flex items-center px-1 z-50">
-      {/* Start Button */}
+    <div className="xp-taskbar">
       <button
-        className={`xp-start-button ${startMenuOpen ? 'xp-start-button-active' : ''}`}
+        className={`xp-start-button${startMenuOpen ? ' xp-start-button--pressed' : ''}`}
         onClick={toggleStartMenu}
+        title="Click here to begin"
       >
         <StartButtonIcon />
-        <span>start</span>
+        <span className="xp-start-button-label">start</span>
       </button>
 
-      {/* Taskbar Items */}
-      <div className="flex-1 flex items-center gap-1 ml-2">
-        {openWindows.map(window => {
-          const handleContextMenu = (e) => {
-            e.preventDefault()
-            e.stopPropagation()
-            setContextMenu({
-              x: e.clientX,
-              y: e.clientY - 40 // Adjust for taskbar position
-            })
-            setContextMenuWindowId(window.id)
-          }
-
-          const menuItems = [
-            { label: 'Restore', icon: '↗', onClick: () => !window.minimized && minimizeWindow(window.id), disabled: window.minimized },
-            { label: 'Move', icon: '↔', onClick: () => {}, disabled: true },
-            { label: 'Size', icon: '⇲', onClick: () => {}, disabled: window.maximized || window.minimized },
-            { label: 'Minimize', icon: '_', onClick: () => minimizeWindow(window.id), disabled: window.minimized },
-            { label: 'Maximize', icon: '□', onClick: () => maximizeWindow && maximizeWindow(window.id), disabled: window.maximized || window.minimized },
-            'separator',
-            { label: 'Close', icon: '×', onClick: () => closeWindow && closeWindow(window.id) }
-          ]
-
-          return (
-            <div key={window.id} className="relative">
-              <button
-                className={`h-8 px-3 xp-border-outset flex items-center gap-2 text-sm ${
-                  !window.minimized 
-                    ? 'xp-gradient-gray text-black' 
-                    : 'text-white hover:bg-white/10'
-                }`}
-                style={!window.minimized ? {} : {
-                  background: 'transparent'
-                }}
-                onClick={() => minimizeWindow(window.id)}
-                onContextMenu={handleContextMenu}
-              >
-                <span>{window.title}</span>
-              </button>
-              {contextMenu && contextMenuWindowId === window.id && (
-                <ContextMenu
-                  x={contextMenu.x}
-                  y={contextMenu.y}
-                  items={menuItems}
-                  onClose={() => {
-                    setContextMenu(null)
-                    setContextMenuWindowId(null)
-                  }}
-                />
-              )}
-            </div>
-          )
-        })}
+      <div className="xp-taskbar-tasks">
+        {openWindows.map(w => (
+          <button
+            key={w.id}
+            className={`xp-task-button${w.id === activeWindowId ? ' xp-task-button--active' : ''}`}
+            title={w.title}
+            onClick={() => onTaskbarButtonClick(w.id)}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              setContextMenu({ x: e.clientX, y: e.clientY, windowId: w.id })
+            }}
+          >
+            {w.icon && <img src={w.icon} alt="" draggable={false} />}
+            <span>{w.title}</span>
+          </button>
+        ))}
       </div>
 
-      {/* System Tray */}
-      <div 
-        className="h-8 px-2 flex items-center gap-1 text-xs text-white"
-        style={{
-          background: 'linear-gradient(to bottom, #1290E8 0%, #0d5fba 10%, #0b51a1 100%)',
-          borderLeft: '1px solid #104ba1',
-          boxShadow: 'inset 1px 1px 0px rgba(0,0,0,0.2)',
-          padding: '0 10px'
-        }}
-      >
-        <span>🕐</span>
-        <span>{currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+      {/* Notification area */}
+      <div className="xp-tray">
+        <img src="/icons/speaker.svg" alt="" title="Volume" draggable={false} />
+        <span className="xp-tray-clock" title={formatDate(now)}>{formatClock(now)}</span>
       </div>
 
-      {/* Start Menu */}
       {startMenuOpen && (
-        <StartMenu 
-          onClose={toggleStartMenu}
-          openWindows={openWindows}
-          openWindow={openWindow}
+        <StartMenu onClose={closeStartMenu} openWindow={openWindow} />
+      )}
+
+      {contextWindow && (
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          items={systemMenuFor(contextWindow)}
+          onClose={() => setContextMenu(null)}
         />
       )}
     </div>
@@ -109,4 +96,3 @@ const Taskbar = ({ startMenuOpen, toggleStartMenu, openWindows, minimizeWindow, 
 }
 
 export default Taskbar
-

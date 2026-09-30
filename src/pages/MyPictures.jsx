@@ -1,33 +1,73 @@
-const MyPictures = () => {
+import ExplorerShell, {
+  TaskPane,
+  TaskGroup,
+  TaskLink,
+  DetailsGroup,
+  useSelection
+} from '../components/Explorer'
+
+const pictures = [
+  { key: 'bliss', name: 'Bliss.jpg', src: '/bliss.jpg' },
+  { key: 'photo1', name: 'Photo 1.jpg' },
+  { key: 'photo2', name: 'Photo 2.png' },
+  { key: 'photo3', name: 'Photo 3.jpg' }
+]
+
+const MyPictures = ({ openWindow, onClose }) => {
+  const { selected, select, clear } = useSelection()
+  const current = pictures.find(p => p.key === selected)
+
+  const taskPane = (
+    <TaskPane>
+      <TaskGroup title="Picture Tasks">
+        <TaskLink icon="/camera.ico">Get pictures from camera or scanner</TaskLink>
+        <TaskLink icon="/My Pictures.ico">View as a slide show</TaskLink>
+        <TaskLink icon="/Folders with Earth.ico">Order prints online</TaskLink>
+        <TaskLink icon="/icons/printer.svg">Print pictures</TaskLink>
+      </TaskGroup>
+      <TaskGroup title="File and Folder Tasks">
+        <TaskLink icon="/New Folder.ico">Make a new folder</TaskLink>
+        <TaskLink icon="/Folders with Earth.ico">Publish this folder to the Web</TaskLink>
+        <TaskLink icon="/My shared Folders.ico">Share this folder</TaskLink>
+      </TaskGroup>
+      <TaskGroup title="Other Places">
+        <TaskLink icon="/My Documents.ico" onClick={() => openWindow('documents', 'My Documents', 'MyDocuments')}>My Documents</TaskLink>
+        <TaskLink icon="/My shared Folders.ico">Shared Pictures</TaskLink>
+        <TaskLink icon="/icons/my-computer.svg" onClick={() => openWindow('computer', 'My Computer', 'MyComputer')}>My Computer</TaskLink>
+      </TaskGroup>
+      {current
+        ? <DetailsGroup name={current.name} type="JPEG Image" />
+        : <DetailsGroup name="My Pictures" type="System Folder" />}
+    </TaskPane>
+  )
+
   return (
-    <div className="p-6 bg-white h-full overflow-auto">
-      <div className="mb-4">
-        <h2 className="text-xl font-bold text-gray-800 mb-2">My Pictures</h2>
-        <p className="text-gray-600">This folder contains your pictures.</p>
+    <ExplorerShell
+      address="My Pictures"
+      icon="/My Pictures.ico"
+      onClose={onClose}
+      taskPane={taskPane}
+      onViewClick={clear}
+    >
+      {/* Thumbnails view */}
+      <div className="xp-view-thumbs">
+        {pictures.map(picture => (
+          <div
+            key={picture.key}
+            className={`xp-view-thumb${selected === picture.key ? ' xp-view-thumb--selected' : ''}`}
+            onClick={select(picture.key)}
+          >
+            <div className="xp-view-thumb-frame">
+              {picture.src
+                ? <img src={picture.src} alt="" draggable={false} />
+                : <img src="/camera.ico" alt="" width={48} height={48} draggable={false} />}
+            </div>
+            <span>{picture.name}</span>
+          </div>
+        ))}
       </div>
-      <div className="grid grid-cols-3 gap-4">
-        <div className="flex flex-col items-center p-4 border border-gray-300 rounded hover:bg-blue-50 cursor-pointer">
-          <div className="w-32 h-32 bg-gray-200 rounded mb-2 flex items-center justify-center">
-            <img src="/camera.ico" alt="Photo" className="w-24 h-24 object-contain" />
-          </div>
-          <span className="text-sm">Photo 1.jpg</span>
-        </div>
-        <div className="flex flex-col items-center p-4 border border-gray-300 rounded hover:bg-blue-50 cursor-pointer">
-          <div className="w-32 h-32 bg-gray-200 rounded mb-2 flex items-center justify-center">
-            <img src="/camera.ico" alt="Photo" className="w-24 h-24 object-contain" />
-          </div>
-          <span className="text-sm">Photo 2.png</span>
-        </div>
-        <div className="flex flex-col items-center p-4 border border-gray-300 rounded hover:bg-blue-50 cursor-pointer">
-          <div className="w-32 h-32 bg-gray-200 rounded mb-2 flex items-center justify-center">
-            <img src="/camera.ico" alt="Photo" className="w-24 h-24 object-contain" />
-          </div>
-          <span className="text-sm">Photo 3.jpg</span>
-        </div>
-      </div>
-    </div>
+    </ExplorerShell>
   )
 }
 
 export default MyPictures
-

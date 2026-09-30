@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react'
 import DesktopIcon from './DesktopIcon'
 import ContextMenu from './ContextMenu'
+import ExplorerShell, { TaskPane, TaskGroup, TaskLink, DetailsGroup } from './Explorer'
+import { nodeIcon } from '../utils/appIcons'
 import useLongPress from '../hooks/useLongPress'
 
 // A free-drag canvas scoped to a single folder — conceptually a mini desktop.
@@ -15,13 +17,18 @@ const FolderWindow = ({
   onPositionChange,
   onRename,
   onDelete,
-  onDropMove
+  onDropMove,
+  openWindow,
+  onClose
 }) => {
   const canvasRef = useRef(null)
   const [contextMenu, setContextMenu] = useState(null)
+  const [selectedId, setSelectedId] = useState(null)
 
   const folder = nodes.find((n) => n.id === folderId)
+  const parent = folder?.parentId ? nodes.find((n) => n.id === folder.parentId) : null
   const children = nodes.filter((n) => n.parentId === folderId && !n.trashed)
+  const selected = children.find((n) => n.id === selectedId)
 
   const handleContextMenu = (e) => {
     // Icons stop propagation for their own menu, so this only fires on the
@@ -42,8 +49,8 @@ const FolderWindow = ({
     const position =
       rect && contextMenu
         ? {
-            x: Math.max(4, contextMenu.x - rect.left - 24),
-            y: Math.max(4, contextMenu.y - rect.top - 16)
+            x: Math.max(4, contextMenu.x - rect.left - 38),
+            y: Math.max(4, contextMenu.y - rect.top - 18)
           }
         : null
     create(folderId, position)
@@ -51,47 +58,85 @@ const FolderWindow = ({
 
   const menuItems = [
     {
-      label: 'New',
-      hasSubmenu: true,
+      label: 'View',
       submenu: [
-        { label: 'Folder', icon: '/New Folder.ico', onClick: createAt(onCreateFolder) },
-        { label: 'Text Document', icon: '/My Documents.ico', onClick: createAt(onCreateFile) }
+        { label: 'Thumbnails' },
+        { label: 'Tiles' },
+        { label: 'Icons', checked: true },
+        { label: 'List' },
+        { label: 'Details' }
+      ]
+    },
+    {
+      label: 'Arrange Icons By',
+      submenu: [
+        { label: 'Name' },
+        { label: 'Size' },
+        { label: 'Type' },
+        { label: 'Modified' }
+      ]
+    },
+    { label: 'Refresh', onClick: () => {} },
+    'separator',
+    { label: 'Paste', disabled: true },
+    { label: 'Paste Shortcut', disabled: true },
+    'separator',
+    {
+      label: 'New',
+      submenu: [
+        { label: 'Folder', icon: '/Closed folder.ico', onClick: createAt(onCreateFolder) },
+        'separator',
+        { label: 'Text Document', icon: '/icons/text-file.svg', onClick: createAt(onCreateFile) }
       ]
     },
     'separator',
-    { label: 'Refresh', onClick: () => {} }
+    { label: 'Properties', onClick: () => alert(`Properties for ${folder?.name || 'Folder'}`) }
   ]
 
-  return (
-    <div className="flex flex-col h-full" style={{ minHeight: '340px' }}>
-      {/* Address bar */}
-      <div
-        className="flex items-center gap-2 px-2 shrink-0"
-        style={{
-          height: '26px',
-          background: 'linear-gradient(to bottom, #ECE9D8 0%, #D6D2C2 100%)',
-          borderBottom: '1px solid #919B9C',
-          fontSize: '11px',
-          color: '#333'
-        }}
-      >
-        <span style={{ color: '#555' }}>Address</span>
-        <div
-          className="flex items-center gap-1 bg-white px-1 flex-1 min-w-0"
-          style={{ border: '1px solid #7F9DB9', height: '18px' }}
-        >
-          <img src="/New Folder.ico" alt="" className="w-4 h-4 shrink-0" />
-          <span className="truncate">{folder?.name || 'Folder'}</span>
-        </div>
-      </div>
+  const openParent = () => {
+    if (parent) onOpenNode(parent)
+  }
 
+  const taskPane = (
+    <TaskPane>
+      <TaskGroup title="File and Folder Tasks">
+        <TaskLink icon="/New Folder.ico" onClick={() => onCreateFolder(folderId)}>Make a new folder</TaskLink>
+        <TaskLink icon="/Folders with Earth.ico">Publish this folder to the Web</TaskLink>
+        <TaskLink icon="/My shared Folders.ico">Share this folder</TaskLink>
+      </TaskGroup>
+      <TaskGroup title="Other Places">
+        {parent && (
+          <TaskLink icon="/Closed folder.ico" onClick={openParent}>{parent.name}</TaskLink>
+        )}
+        <TaskLink icon="/My Documents.ico" onClick={() => openWindow('documents', 'My Documents', 'MyDocuments')}>My Documents</TaskLink>
+        <TaskLink icon="/My shared Folders.ico">Shared Documents</TaskLink>
+        <TaskLink icon="/icons/my-computer.svg" onClick={() => openWindow('computer', 'My Computer', 'MyComputer')}>My Computer</TaskLink>
+        <TaskLink icon="/Entire Network.ico">My Network Places</TaskLink>
+      </TaskGroup>
+      {selected
+        ? <DetailsGroup name={selected.name} type={selected.type === 'folder' ? 'File Folder' : 'Text Document'} />
+        : <DetailsGroup name={folder?.name || 'Folder'} type="File Folder" />}
+    </TaskPane>
+  )
+
+  return (
+    <ExplorerShell
+      address={folder?.name || 'Folder'}
+      icon="/Closed folder.ico"
+      onClose={onClose}
+      canGoUp={!!parent}
+      onUp={openParent}
+      taskPane={taskPane}
+    >
       {/* Free-drag canvas */}
       <div
         ref={canvasRef}
-        className="relative flex-1 overflow-hidden"
-        style={{ background: '#FFFFFF' }}
+        className="absolute inset-0 overflow-hidden"
         onContextMenu={handleContextMenu}
-        onPointerDown={canvasLongPress.onPointerDown}
+        onPointerDown={(e) => {
+          if (e.target === e.currentTarget) setSelectedId(null)
+          canvasLongPress.onPointerDown(e)
+        }}
         onPointerMove={canvasLongPress.onPointerMove}
         onPointerUp={canvasLongPress.onPointerUp}
         onPointerCancel={canvasLongPress.onPointerCancel}
@@ -100,11 +145,13 @@ const FolderWindow = ({
           <DesktopIcon
             key={node.id}
             id={node.id}
-            icon={node.type === 'folder' ? '/New Folder.ico' : '📄'}
+            icon={nodeIcon(node)}
             label={node.name}
             position={node.position || { x: 24, y: 20 }}
             variant="window"
             isFolder={node.type === 'folder'}
+            selected={selectedId === node.id}
+            onSelect={setSelectedId}
             containerRef={canvasRef}
             onPositionChange={(x, y) => onPositionChange(node.id, x, y)}
             onClick={() => onOpenNode(node)}
@@ -115,7 +162,7 @@ const FolderWindow = ({
         ))}
 
         {children.length === 0 && (
-          <div className="absolute inset-0 flex items-center justify-center text-xs text-gray-400 select-none pointer-events-none">
+          <div className="xp-view-empty select-none pointer-events-none">
             This folder is empty.
           </div>
         )}
@@ -129,20 +176,7 @@ const FolderWindow = ({
           />
         )}
       </div>
-
-      {/* Status bar */}
-      <div
-        className="flex items-center px-2 text-xs shrink-0"
-        style={{
-          height: '22px',
-          background: '#ECE9D8',
-          borderTop: '1px solid #919B9C',
-          color: '#333'
-        }}
-      >
-        {children.length} object{children.length === 1 ? '' : 's'}
-      </div>
-    </div>
+    </ExplorerShell>
   )
 }
 

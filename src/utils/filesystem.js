@@ -58,10 +58,10 @@ const makeId = () => `node-${Date.now()}-${Math.random().toString(36).slice(2, 7
 
 // Pick a unique "base", "base (2)", … name among the given siblings.
 const makeUniqueName = (siblings, base, ext = '') => {
-  const taken = new Set(siblings.map((n) => n.name))
+  const taken = new Set(siblings.map((n) => n.name.toLowerCase()))
   let name = `${base}${ext}`
   let n = 2
-  while (taken.has(name)) {
+  while (taken.has(name.toLowerCase())) {
     name = `${base} (${n})${ext}`
     n += 1
   }
@@ -69,6 +69,18 @@ const makeUniqueName = (siblings, base, ext = '') => {
 }
 
 // Cascade new items so they don't stack exactly on top of each other.
+// Keep file extensions at the end when resolving name collisions.
+const makeUniqueNodeName = (siblings, name, type) => {
+  if (type !== 'file') return makeUniqueName(siblings, name)
+
+  const dot = name.lastIndexOf('.')
+  const hasExtension = dot > 0
+  const base = hasExtension ? name.slice(0, dot) : name
+  const ext = hasExtension ? name.slice(dot) : ''
+
+  return makeUniqueName(siblings, base, ext)
+}
+
 const cascadePosition = (count) => ({
   x: 24 + (count % 6) * 28,
   y: 20 + (count % 6) * 28
@@ -103,8 +115,18 @@ export const updateContent = (id, content) =>
 export const updatePosition = (id, x, y) =>
   persist(loadNodes().map((n) => (n.id === id ? { ...n, position: { x, y } } : n)))
 
-export const renameNode = (id, name) =>
-  persist(loadNodes().map((n) => (n.id === id ? { ...n, name } : n)))
+export const renameNode = (id, name) => {
+  const nodes = loadNodes()
+  const node = nodes.find((n) => n.id === id)
+  if (!node) return nodes
+
+  const siblings = nodes.filter(
+    (n) => n.parentId === node.parentId && n.id !== id && !n.trashed
+  )
+
+  const uniqueName = makeUniqueNodeName(siblings, name, node.type)
+  return persist(nodes.map((n) => (n.id === id ? { ...n, name: uniqueName } : n)))
+}
 
 // Collect a node id plus all of its descendants.
 const withDescendants = (nodes, rootIds) => {
@@ -146,7 +168,12 @@ export const restoreNode = (id) => {
       const parent = n.parentId ? nodes.find((p) => p.id === n.parentId) : null
       // If the original parent is gone or itself trashed, restore to the desktop.
       const parentId = parent && !parent.trashed ? n.parentId : null
-      return { ...n, trashed: false, parentId }
+      const siblings = nodes.filter(
+        (sibling) => sibling.parentId === parentId && sibling.id !== id && !sibling.trashed
+      )
+      const name = makeUniqueNodeName(siblings, n.name, n.type)
+
+      return { ...n, name, trashed: false, parentId }
     })
   )
 }
@@ -182,9 +209,15 @@ export const moveNode = (id, newParentId) => {
   // Moving a folder into one of its own descendants would orphan the subtree.
   if (newParentId && isAncestor(nodes, id, newParentId)) return nodes
 
-  const siblings = nodes.filter((n) => n.parentId === newParentId && n.id !== id)
+  const siblings = nodes.filter(
+    (n) => n.parentId === newParentId && n.id !== id && !n.trashed
+  )
   const position = cascadePosition(siblings.length)
+  const name = makeUniqueNodeName(siblings, node.name, node.type)
+
   return persist(
-    nodes.map((n) => (n.id === id ? { ...n, parentId: newParentId, position } : n))
+    nodes.map((n) =>
+      n.id === id ? { ...n, name, parentId: newParentId, position } : n
+    )
   )
 }
